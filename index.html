@@ -1,0 +1,362 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Simple Roulette Game</title>
+<style>
+  :root{
+    --bg: #0b0b0b;
+    --panel: #111;
+    --accent: #2ecc71;
+    --muted: #bbb;
+  }
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:linear-gradient(180deg,#07101a,#071018 60%);color:#eee}
+  .container{max-width:980px;margin:20px auto;padding:20px;background:rgba(255,255,255,0.02);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,0.6)}
+  h1{margin:0 0 12px;font-weight:600}
+  .layout{display:grid;grid-template-columns:420px 1fr;gap:20px;align-items:start}
+  /* wheel area */
+  .wheel-wrap{display:flex;flex-direction:column;gap:12px;align-items:center}
+  .wheel-frame{width:360px;height:360px;border-radius:50%;position:relative;overflow:hidden;background:conic-gradient(#222,#111)}
+  .wheel{width:100%;height:100%;transform-origin:center center;transition: transform 5s cubic-bezier(.08,.9,.2,1)}
+  .segment{position:absolute;inset:0;border-radius:50%}
+  /* pointer */
+  .pointer{position:absolute;top:0;left:50%;transform:translate(-50%,-12%);z-index:30;width:0;height:0;border-left:12px solid transparent;border-right:12px solid transparent;border-bottom:28px solid #ffd33d;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
+  .wheel-center{position:absolute;inset:calc(50% - 44px);width:88px;height:88px;border-radius:50%;background:linear-gradient(180deg,#111,#222);display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;z-index:30;box-shadow:0 6px 20px rgba(0,0,0,.6)}
+  /* controls */
+  .controls{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.02));padding:14px;border-radius:10px;border:1px solid rgba(255,255,255,0.03)}
+  label{display:block;margin-bottom:6px;color:var(--muted);font-size:13px}
+  .row{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+  input[type=number],select{padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:#0f0f0f;color:#fff;min-width:0}
+  button{background:var(--accent);border:none;padding:10px 14px;border-radius:10px;color:#011;font-weight:700;cursor:pointer}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .balance{font-size:18px;margin-bottom:6px}
+  .log{height:160px;overflow:auto;padding:8px;border-radius:8px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.02);font-size:13px}
+  .result-win{color:#7fffb4}
+  .result-lose{color:#ff8a8a}
+  .mini{font-size:13px;color:var(--muted)}
+  @media (max-width:880px){
+    .layout{grid-template-columns:1fr;gap:12px}
+    .wheel-frame{width:300px;height:300px}
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Roulette — Simple Demo</h1>
+  <div class="layout">
+    <div class="wheel-wrap">
+      <div class="wheel-frame" aria-hidden="true">
+        <div class="pointer" title="Pointer"></div>
+        <div id="wheel" class="wheel"></div>
+        <div class="wheel-center" id="wheel-center">SPIN</div>
+      </div>
+
+
+      <div style="width:100%;display:flex;gap:10px;justify-content:space-between;align-items:center">
+        <div class="mini">Numbers: European (single 0)</div>
+        <div class="mini">Payouts: Single number 35:1 · Color 1:1</div>
+      </div>
+    </div>
+
+
+    <div>
+      <div class="controls">
+        <div class="balance">Balance: $<span id="balance">1000</span></div>
+
+
+        <div class="row">
+          <label style="flex:1">
+            Bet type
+            <select id="betType">
+              <option value="color">Color (red/black)</option>
+              <option value="number">Single number</option>
+            </select>
+          </label>
+
+
+          <label id="colorSelectLabel" style="display:block">
+            Color
+            <select id="colorSelect">
+              <option value="red">Red</option>
+              <option value="black">Black</option>
+            </select>
+          </label>
+
+
+          <label id="numberInputLabel" style="display:none">
+            Number (0–36)
+            <input id="numberInput" type="number" min="0" max="36" value="7" />
+          </label>
+        </div>
+
+
+        <div class="row">
+          <label style="flex:1">
+            Bet amount
+            <input id="betAmount" type="number" min="1" value="10" />
+          </label>
+          <button id="spinBtn">Place Bet & Spin</button>
+        </div>
+
+
+        <div style="margin-top:8px">
+          <div id="message" class="mini"></div>
+        </div>
+
+
+        <hr style="margin:12px 0;border:none;border-top:1px solid rgba(255,255,255,0.03)">
+
+
+        <div class="mini" style="margin-bottom:8px">Spin history</div>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<script>
+/*
+  Simple Roulette Implementation
+  - European wheel order (single zero)
+  - Colors: 0 -> green, others use standard red/black assignment
+  - Bet options: color (red/black), single number
+  - Payouts: single = 35:1, color = 1:1
+*/
+
+
+const wheelEl = document.getElementById('wheel');
+const wheelCenter = document.getElementById('wheel-center');
+const spinBtn = document.getElementById('spinBtn');
+const balanceEl = document.getElementById('balance');
+const betTypeEl = document.getElementById('betType');
+const numberInputLabel = document.getElementById('numberInputLabel');
+const colorSelectLabel = document.getElementById('colorSelectLabel');
+const numberInput = document.getElementById('numberInput');
+const colorSelect = document.getElementById('colorSelect');
+const betAmountEl = document.getElementById('betAmount');
+const messageEl = document.getElementById('message');
+const logEl = document.getElementById('log');
+
+
+let balance = 1000;
+const SEGMENTS = [
+  0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26
+]; // European roulette wheel order (clockwise)
+const SEG_COUNT = SEGMENTS.length; // 37
+const SEG_ANGLE = 360/SEG_COUNT;
+let isSpinning = false;
+
+
+// Colors for numbers (0 green)
+const COLORS = {};
+const redNumbers = new Set([32,19,21,25,34,27,36,30,23,5,16,1,14,9,18,7,12,3]);
+for (let n=0;n<=36;n++){
+  if (n===0) COLORS[n]='green';
+  else if (redNumbers.has(n)) COLORS[n]='red';
+  else COLORS[n]='black';
+}
+
+
+// Build wheel visual segments using conic-gradient sectors
+function buildWheel(){
+  // We'll build a conic-gradient from the segments and overlay numbers as tiny marks
+  const stops = SEGMENTS.map((num, i) => {
+    const color = COLORS[num] === 'green' ? '#009f6b' : (COLORS[num]==='red' ? '#b90000' : '#0a0a0a');
+    const start = (i*SEG_ANGLE);
+    const end = start + SEG_ANGLE;
+    return `${color} ${start}deg ${end}deg`;
+  }).join(', ');
+  wheelEl.style.background = `conic-gradient(${stops})`;
+
+
+  // Add a small radial layer with numbers around the wheel using an overlayed canvas-like approach
+  // We'll create number labels around the wheel as absolutely positioned elements
+  wheelEl.innerHTML = ''; // clear previous
+  for (let i=0;i<SEG_COUNT;i++){
+    const num = SEGMENTS[i];
+    const ang = (i * SEG_ANGLE) + (SEG_ANGLE/2); // middle of segment
+    const rad = (Math.PI/180) * ang;
+    const r = 140; // radius for label
+    const cx = wheelEl.clientWidth/2;
+    const cy = wheelEl.clientHeight/2;
+    const x = cx + r * Math.cos(rad) - 12; // center adjust
+    const y = cy + r * Math.sin(rad) - 10;
+    const span = document.createElement('div');
+    span.style.position = 'absolute';
+    span.style.left = `${x}px`;
+    span.style.top = `${y}px`;
+    span.style.width = '28px';
+    span.style.height = '20px';
+    span.style.display = 'flex';
+    span.style.alignItems = 'center';
+    span.style.justifyContent = 'center';
+    span.style.fontSize = '12px';
+    span.style.fontWeight = '700';
+    span.style.color = COLORS[num]==='black' ? '#fff' : '#fff';
+    span.style.textShadow = '0 1px 0 rgba(0,0,0,0.6)';
+    span.textContent = num;
+    wheelEl.appendChild(span);
+  }
+}
+
+
+// pick random outcome index (0..36)
+function pickOutcomeIndex(){
+  // uniform random
+  return Math.floor(Math.random()*SEG_COUNT);
+}
+
+
+// rotate wheel to land on target index
+function spinToIndex(targetIndex){
+  // We'll rotate the wheel so that the chosen segment ends up at the pointer (top).
+  // CSS rotation rotates the wheel; pointer is fixed at top. If the segment's middle angle is 'a' degrees,
+  // we need to rotate the wheel by -(a) degrees (plus whole spins).
+  const segmentMidAngle = (targetIndex * SEG_ANGLE) + (SEG_ANGLE/2);
+  const spins = 6; // number of full rotations for effect
+  const finalRotation = 360*spins - segmentMidAngle; // negative to bring that segment to top
+  // apply
+  wheelEl.style.transition = 'transform 5s cubic-bezier(.08,.9,.2,1)';
+  wheelEl.style.transform = `rotate(${finalRotation}deg)`;
+  // update center label
+  wheelCenter.textContent = 'SPINNING...';
+  isSpinning = true;
+}
+
+
+// after animation ends, we compute result and update UI
+function finishSpin(targetIndex, betType, betChoice, betAmount){
+  // determine number and color
+  const number = SEGMENTS[targetIndex];
+  const color = COLORS[number];
+
+
+  // outcome text
+  const resultText = `Landed on ${number} (${color})`;
+  let win = false;
+  let payout = 0;
+
+
+  if (betType === 'number'){
+    if (Number(betChoice) === number){
+      win = true;
+      payout = betAmount * 35; // net gain (36 total returned including stake?) We'll define payout as net profit
+    }
+  } else if (betType === 'color'){
+    if (betChoice === color){
+      win = true;
+      payout = betAmount * 1;
+    }
+  }
+
+
+  // update balance: subtract stake already earlier, now give winnings if any + stake? We'll handle as net:
+  // We deducted stake when placing the bet. On win we add stake back plus payout.
+  if (win){
+    balance += betAmount + payout; // return stake + profit
+  } else {
+    // stake already deducted; nothing more
+  }
+
+
+  // Show result
+  const entry = document.createElement('div');
+  entry.innerHTML = `<div><strong>${resultText}</strong> — ${win ? `<span class="result-win">WIN +$${payout}</span>` : `<span class="result-lose">LOSE</span>`}</div>`;
+  logEl.prepend(entry);
+  messageEl.textContent = win ? `You won $${payout}!` : `You lost $${betAmount}.`;
+  updateBalanceDisplay();
+  wheelCenter.textContent = `Result: ${number}`;
+  isSpinning = false;
+  spinBtn.disabled = false;
+}
+
+
+// UI / event handling
+function updateBalanceDisplay(){ balanceEl.textContent = balance.toFixed(2); }
+
+
+function placeBetAndSpin(){
+  if (isSpinning) return;
+  const betAmount = Math.floor(Number(betAmountEl.value));
+  if (!betAmount || betAmount <= 0){
+    messageEl.textContent = 'Enter a valid bet amount.';
+    return;
+  }
+  if (betAmount > balance){
+    messageEl.textContent = 'Insufficient balance.';
+    return;
+  }
+
+
+  const betType = betTypeEl.value;
+  let betChoice;
+  if (betType === 'number'){
+    const num = Number(numberInput.value);
+    if (!Number.isInteger(num) || num < 0 || num > 36){
+      messageEl.textContent = 'Pick a number between 0 and 36.';
+      return;
+    }
+    betChoice = num;
+  } else {
+    betChoice = colorSelect.value; // 'red' or 'black'
+  }
+
+
+  // Deduct stake immediately
+  balance -= betAmount;
+  updateBalanceDisplay();
+  messageEl.textContent = `Bet placed: $${betAmount} on ${betType} ${betChoice}`;
+
+
+  // choose outcome and spin
+  const targetIndex = pickOutcomeIndex();
+  spinToIndex(targetIndex);
+
+
+  spinBtn.disabled = true;
+
+
+  // after transition finishes (5s) call finish
+  const transitionTimeMs = 5000;
+  setTimeout(() => finishSpin(targetIndex, betType, betChoice, betAmount), transitionTimeMs + 120);
+}
+
+
+betTypeEl.addEventListener('change', () => {
+  if (betTypeEl.value === 'number'){
+    numberInputLabel.style.display = 'block';
+    colorSelectLabel.style.display = 'none';
+  } else {
+    numberInputLabel.style.display = 'none';
+    colorSelectLabel.style.display = 'block';
+  }
+});
+
+
+spinBtn.addEventListener('click', placeBetAndSpin);
+
+
+// allow hitting Enter while in number or amount
+[betAmountEl, numberInput].forEach(inp => inp.addEventListener('keydown', (e)=>{
+  if (e.key === 'Enter') placeBetAndSpin();
+}));
+
+
+// init
+buildWheel();
+updateBalanceDisplay();
+
+
+// reset wheel rotation (to show last result stable)
+wheelEl.addEventListener('transitionend', () => {
+  // leave it as-is; user can spin again
+});
+
+
+// small helper: add initial log entry
+logEl.innerHTML = '<div class="mini">Game ready. Good luck!</div>';
+</script>
+</body>
+</html>
